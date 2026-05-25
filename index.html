@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard - Shopee</title>
+    <!-- Firebase Compat SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+    <style>
+        :root {
+            --shopee-orange: #ee4d2d;
+            --bg: #f1f2f6;
+            --text: #222;
+            --radius: 8px;
+        }
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); }
+        .header {
+            background: #1e1e2d; color: #fff; padding: 12px 24px;
+            display: flex; align-items: center; justify-content: space-between;
+        }
+        .header h2 { font-weight: 700; font-size: 20px; }
+        .back-link { color: #fff; background: var(--shopee-orange); padding: 8px 14px; border-radius: 20px; text-decoration: none; font-weight: 600; font-size: 13px; }
+        .container { max-width: 1200px; margin: 20px auto; padding: 0 20px; }
+        .toolbar {
+            display: flex; justify-content: space-between; align-items: center;
+            background: #fff; padding: 14px 20px; border-radius: var(--radius);
+            margin-bottom: 20px; box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+        }
+        .btn {
+            background: var(--shopee-orange); color: #fff; border: none;
+            padding: 10px 18px; border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 13px;
+        }
+        .btn-outline {
+            background: #fff; color: var(--shopee-orange); border: 1.5px solid var(--shopee-orange);
+            padding: 6px 12px; border-radius: 4px; font-weight: 600; font-size: 12px; cursor: pointer;
+        }
+        .btn-danger { background: #ff424e; color: #fff; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; }
+        .btn-success { background: #00ab56; color: #fff; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; }
+        table { width: 100%; border-collapse: collapse; background: #fff; border-radius: var(--radius); overflow: hidden; }
+        th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid #eee; font-size: 13px; }
+        th { background: #fafafa; font-weight: 700; color: #555; }
+        .stock-badge { display: inline-block; padding: 2px 10px; border-radius: 12px; font-size: 11px; font-weight: 600; }
+        .stock-available { background: #e6f7e6; color: #00ab56; }
+        .stock-sold { background: #ffe6e6; color: #ff424e; }
+        .modal {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center;
+            visibility: hidden; opacity: 0; transition: 0.2s;
+        }
+        .modal.open { visibility: visible; opacity: 1; }
+        .modal-content {
+            background: #fff; border-radius: 12px; padding: 24px; width: 480px; max-width: 90%;
+        }
+        .form-group { margin-bottom: 12px; }
+        .form-group label { display: block; font-weight: 600; font-size: 13px; margin-bottom: 4px; }
+        .form-group input, .form-group select { width: 100%; padding: 8px 12px; border: 1px solid #ddd; border-radius: 4px; font-size: 14px; }
+        .form-row { display: flex; gap: 10px; }
+        .form-row .form-group { flex: 1; }
+        .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 20px; }
+        .toast {
+            position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+            background: #1e1e2d; color: #fff; padding: 12px 24px; border-radius: 24px;
+            font-size: 14px; font-weight: 600; z-index: 999; opacity: 0; transition: opacity 0.3s;
+        }
+        .toast.show { opacity: 1; }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <h2>🛍️ Shopee <span style="font-weight:400;color:#ccc;">Admin</span></h2>
+        <a href="https://toko-anda.com" class="back-link">🏪 Lihat Toko</a>
+    </header>
+
+    <div class="container">
+        <div class="toolbar">
+            <h3>📦 Daftar Produk</h3>
+            <button class="btn" onclick="openModal()">+ Tambah Produk</button>
+        </div>
+
+        <table>
+            <thead><tr><th>Gambar</th><th>Nama</th><th>Kategori</th><th>Harga</th><th>Stok</th><th>Status</th><th>Aksi</th></tr></thead>
+            <tbody id="productTableBody"></tbody>
+        </table>
+    </div>
+
+    <!-- Toast -->
+    <div class="toast" id="toast"></div>
+
+    <!-- Modal -->
+    <div class="modal" id="productModal">
+        <div class="modal-content">
+            <h3 id="modalTitle">➕ Tambah Produk Baru</h3>
+            <div class="form-group"><label>Nama Produk *</label><input type="text" id="prodName"></div>
+            <div class="form-row">
+                <div class="form-group"><label>Kategori</label>
+                    <select id="prodCategory">
+                        <option>Elektronik</option><option>Fashion</option><option>Kecantikan</option>
+                        <option>Olahraga</option><option>Makanan</option><option>Rumah Tangga</option>
+                    </select>
+                </div>
+                <div class="form-group"><label>Harga (Rp)</label><input type="number" id="prodPrice" min="0"></div>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label>Harga Asli (sebelum diskon)</label><input type="number" id="prodOriginalPrice" min="0"></div>
+                <div class="form-group"><label>Stok *</label><input type="number" id="prodStock" min="0" value="1"></div>
+            </div>
+            <div class="form-group"><label>URL Gambar (opsional)</label><input type="text" id="prodImage" placeholder="https://..."></div>
+            <input type="hidden" id="editId">
+            <div class="modal-actions">
+                <button class="btn-outline" onclick="closeModal()">Batal</button>
+                <button class="btn" onclick="saveProduct()">💾 Simpan</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ========== KONFIGURASI FIREBASE ==========
+        const firebaseConfig = {
+            apiKey: "AIzaSyCtfvOBCDrouBqY1BH8CB7LxVhGxmQxN3k",
+            authDomain: "lakukubabam.firebaseapp.com",
+            databaseURL: "https://lakukubabam-default-rtdb.asia-southeast1.firebasedatabase.app/", // ⚠️ Ganti dengan URL database Anda
+            projectId: "lakukubabam",
+            storageBucket: "lakukubabam.firebasestorage.app",
+            messagingSenderId: "853317012884",
+            appId: "1:853317012884:web:ce1eeb6cea6fa093af1381"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+        const productsRef = db.ref('products');
+
+        // ========== NOTIFIKASI TOAST ==========
+        function showToast(msg, success = true) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.style.background = success ? '#00ab56' : '#ff424e';
+            toast.classList.add('show');
+            clearTimeout(toast._timeout);
+            toast._timeout = setTimeout(() => toast.classList.remove('show'), 2000);
+        }
+
+        // ========== RENDER TABEL ==========
+        function renderTable() {
+            productsRef.once('value').then(snapshot => {
+                const products = [];
+                snapshot.forEach(child => products.push({ id: child.key, ...child.val() }));
+                const tbody = document.getElementById('productTableBody');
+                if (products.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:30px;">Belum ada produk.</td></tr>';
+                    return;
+                }
+                tbody.innerHTML = products.map(p => {
+                    const isSold = p.stock <= 0;
+                    return `
+                    <tr>
+                        <td><img src="${p.image || 'https://picsum.photos/seed/'+p.id+'/50/50'}" width="40" height="40" style="object-fit:cover;border-radius:4px;" onerror="this.src='https://picsum.photos/seed/fallback${p.id}/50/50'"></td>
+                        <td><strong>${p.name}</strong></td>
+                        <td>${p.category}</td>
+                        <td>Rp${p.price.toLocaleString('id-ID')}</td>
+                        <td>${p.stock}</td>
+                        <td><span class="stock-badge ${isSold ? 'stock-sold' : 'stock-available'}">${isSold ? 'Terjual' : 'Tersedia'}</span></td>
+                        <td>
+                            <button class="btn-outline" onclick="editProduct('${p.id}')">✏️ Edit</button>
+                            ${isSold ? 
+                                `<button class="btn-success" style="margin-left:4px;" onclick="markAvailable('${p.id}')">↩ Tersedia</button>` :
+                                `<button class="btn-danger" style="margin-left:4px;" onclick="markSold('${p.id}')">🏷 Tandai Terjual</button>`
+                            }
+                            <button class="btn-danger" style="margin-left:4px;" onclick="deleteProduct('${p.id}')">🗑</button>
+                        </td>
+                    </tr>`;
+                }).join('');
+            });
+        }
+
+        // Realtime listener untuk admin
+        productsRef.on('value', () => renderTable());
+
+        // ========== MODAL ==========
+        function openModal(id = null) {
+            document.getElementById('productModal').classList.add('open');
+            document.getElementById('modalTitle').textContent = id ? '✏️ Edit Produk' : '➕ Tambah Produk Baru';
+            document.getElementById('editId').value = id || '';
+            if (id) {
+                productsRef.child(id).once('value').then(snap => {
+                    const p = snap.val();
+                    document.getElementById('prodName').value = p.name;
+                    document.getElementById('prodCategory').value = p.category;
+                    document.getElementById('prodPrice').value = p.price;
+                    document.getElementById('prodOriginalPrice').value = p.originalPrice || '';
+                    document.getElementById('prodStock').value = p.stock;
+                    document.getElementById('prodImage').value = p.image || '';
+                });
+            } else {
+                document.getElementById('prodName').value = '';
+                document.getElementById('prodCategory').value = 'Elektronik';
+                document.getElementById('prodPrice').value = '';
+                document.getElementById('prodOriginalPrice').value = '';
+                document.getElementById('prodStock').value = '1';
+                document.getElementById('prodImage').value = '';
+            }
+        }
+
+        function closeModal() {
+            document.getElementById('productModal').classList.remove('open');
+        }
+
+        function saveProduct() {
+            const editId = document.getElementById('editId').value;
+            const data = {
+                name: document.getElementById('prodName').value.trim(),
+                category: document.getElementById('prodCategory').value,
+                price: parseInt(document.getElementById('prodPrice').value) || 0,
+                originalPrice: parseInt(document.getElementById('prodOriginalPrice').value) || 0,
+                stock: parseInt(document.getElementById('prodStock').value) || 0,
+                image: document.getElementById('prodImage').value || `https://picsum.photos/seed/${Date.now()}/400/400`
+            };
+            if (!data.name) {
+                showToast('Nama produk wajib diisi!', false);
+                return;
+            }
+            if (editId) {
+                productsRef.child(editId).update(data)
+                    .then(() => showToast('✅ Produk diperbarui!'))
+                    .catch(() => showToast('Gagal memperbarui.', false));
+            } else {
+                productsRef.push(data)
+                    .then(() => showToast('✅ Produk baru ditambahkan!'))
+                    .catch(() => showToast('Gagal menambahkan.', false));
+            }
+            closeModal();
+        }
+
+        function editProduct(id) { openModal(id); }
+
+        function deleteProduct(id) {
+            if (confirm('Hapus produk ini?')) {
+                productsRef.child(id).remove()
+                    .then(() => showToast('Produk dihapus.'))
+                    .catch(() => showToast('Gagal menghapus.', false));
+            }
+        }
+
+        function markSold(id) {
+            productsRef.child(id).update({ stock: 0 })
+                .then(() => showToast('🏷 Produk ditandai TERJUAL.'))
+                .catch(() => showToast('Gagal.', false));
+        }
+
+        function markAvailable(id) {
+            const newStock = prompt('Masukkan stok baru (min 1):', '10');
+            const stockNum = parseInt(newStock);
+            if (newStock && !isNaN(stockNum) && stockNum > 0) {
+                productsRef.child(id).update({ stock: stockNum })
+                    .then(() => showToast('✅ Stok diperbarui, tersedia lagi.'))
+                    .catch(() => showToast('Gagal.', false));
+            } else if (newStock !== null) {
+                showToast('Stok harus angka positif.', false);
+            }
+        }
+
+        // Tutup modal saat klik overlay
+        document.getElementById('productModal').addEventListener('click', function(e) {
+            if (e.target === this) closeModal();
+        });
+    </script>
+</body>
+</html>
